@@ -175,3 +175,55 @@ const series = (startMs, values) => Object.fromEntries(values.map((v, i) => [sta
   console.log("✓ espresso flow", { avg: e.avgFlow, peak: e.peakFlow, end: e.flowEnd });
   console.log(e.brewLog);
 }
+
+// ── v2 share-page layout (Dec 2026, share 309731): labels before values ──────
+{
+  const v2 = fs.readFileSync(path.join(__dirname, "fixtures/share-309731-v2.txt"), "utf8").trim().split("\n");
+  const head = "<html><head><title>TIMEMORE</title><meta name=viewport></head>";
+  // A: one element per line, as the page text reads
+  const a = `${head}<body>${v2.map((l) => `<div>${l}</div>`).join("")}</body></html>`;
+  // B: label and value in separate elements ("研磨参数" | "未选择" | "|" | "5.6", "14.9" | "g")
+  const LABELS = ["咖啡豆", "产地", "海拔", "处理法", "研磨参数", "智能壶", "滤杯", "滤纸类型", "水质"];
+  const splitV2 = (l) => {
+    const lab = LABELS.find((x) => l.startsWith(x + " "));
+    const parts = lab ? [lab, ...l.slice(lab.length + 1).split(" ")] : [l];
+    return parts.flatMap((p) => (/^[\d.]+ g$/.test(p) ? p.split(" ") : [p]));
+  };
+  const b = `${head}<body>${v2.map((l) => `<p>${splitV2(l).map((x) => `<span>${x}</span>`).join("")}</p>`).join("")}</body></html>`;
+  // C: same as B but date and time in separate elements
+  const c = b.replace("<span>2026-12-03 18:32:04</span>", "<span>2026-12-03</span><span>18:32:04</span>");
+
+  for (const [name, html] of [["v2 one-per-line", a], ["v2 split", b], ["v2 split date", c]]) {
+    const s = parseSharePage(html);
+    assert.strictEqual(s.date, "2026-12-03", name);
+    assert.strictEqual(s.title, "厄尔多瓜 vink", name);
+    assert.strictEqual(s.comment, null, name);
+    assert.strictEqual(s.rating, null, name);
+    assert.strictEqual(s.totalTime, 173, name);
+    assert.strictEqual(s.dose, 14.9, name);
+    assert.strictEqual(s.water, 239, name);
+    assert.strictEqual(s.yield, 201, name);
+    assert.strictEqual(s.ratio, 16, name);
+    assert.strictEqual(s.brewRatio, 13.5, name);
+    assert.strictEqual(s.grind, 5.6, name);
+    assert.strictEqual(s.temp, 94, name);
+    assert.strictEqual(s.method, "Pour Over", name);
+    assert.strictEqual(s.bean.name, "厄尔多瓜 vink", name);
+    assert.strictEqual(s.bean.origin, null, name);
+    assert.strictEqual(s.bean.process, null, name);
+    assert.strictEqual(s.bean.roast, "Extra Light", name);
+    assert.deepStrictEqual(s.warnings, [], name);
+    console.log(`✓ share parser (${name})`);
+  }
+
+  // Filled-in bean fields and a comment parse too
+  const filled = a
+    .replace("<div>产地 未选择 未选择</div>", "<div>产地 Ecuador Pichincha</div>")
+    .replace("<div>处理法 未选择</div>", "<div>处理法 Washed</div>")
+    .replace("<div>未选择</div><div>2026-12-03", "<div>酸质明亮</div><div>2026-12-03");
+  const f = parseSharePage(filled);
+  assert.strictEqual(f.bean.origin, "Ecuador Pichincha");
+  assert.strictEqual(f.bean.process, "Washed");
+  assert.strictEqual(f.comment, "酸质明亮");
+  console.log("✓ v2 filled bean fields and comment");
+}
